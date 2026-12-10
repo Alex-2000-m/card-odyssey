@@ -20,6 +20,10 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Play a full expedition in Chrome and verify the mobile layout
+        run: npm run test:browser
+        env:
+          PLAYWRIGHT_CHANNEL: chrome
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

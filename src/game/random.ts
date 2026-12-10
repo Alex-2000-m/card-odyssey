@@ -10,9 +10,9 @@ export function roll(cursor: { rng: number }, max: number) {
   x ^= x >>> 17
   x ^= x << 5
   cursor.rng = x >>> 0
-  return Math.floor(cursor.rng / 0x100000000 * max)
+  return Math.floor((cursor.rng / 0x100000000) * max)
 }
-export function shuffle<T>(cursor: {rng:number}, items: readonly T[]) {
+export function shuffle<T>(cursor: { rng: number }, items: readonly T[]) {
   const result = [...items]
   for (let i = result.length - 1; i > 0; i--) {
     const j = roll(cursor, i + 1)

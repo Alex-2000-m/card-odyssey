@@ -3,3 +3,5 @@ dist/
 .gitnexus/
 .playwright-cli/
 .DS_Store
+test-results/
+playwright-report/
