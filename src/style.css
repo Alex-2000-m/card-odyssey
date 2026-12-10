@@ -1089,11 +1089,24 @@ button.playing-card:disabled {
 .partner {
   position: relative;
 }
-.partner img {
+.portrait-button {
+  display: block;
+  position: relative;
+  width: 100%;
+  padding: 0;
+}
+.portrait-button > svg {
+  position: absolute;
+  bottom: 6px;
+  right: 6px;
+  color: #f8ebc9;
+  filter: drop-shadow(0 1px 3px #111);
+}
+.portrait-button img {
   width: 100%;
   display: block;
   aspect-ratio: 1;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 2px;
 }
 .partner > div {
@@ -1146,9 +1159,12 @@ button.playing-card:disabled {
   gap: 8px;
   align-items: center;
 }
-.compact img {
+.compact .portrait-button {
   width: 51px;
-  height: 51px;
+  flex-shrink: 0;
+}
+.compact .portrait-button svg {
+  display: none;
 }
 .compact .stars {
   display: none;
@@ -1889,25 +1905,79 @@ button.playing-card:disabled {
   border-top: 1px solid var(--line);
   padding: 8px;
 }
-.battle-roster .compact img {
+.battle-roster .compact .portrait-button {
   width: 37px;
-  height: 37px;
 }
 .battle-roster .compact small {
   font-size: 9px;
 }
-.tier-1 > img {
+.tier-1 > .portrait-button {
   outline: 1px solid #967baf;
 }
-.tier-2 > img {
+.tier-2 > .portrait-button {
   outline: 2px solid #bd9a57;
 }
 .shop-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.shop-grid .partner img {
-  max-height: 230px;
-  object-position: center 38%;
+.portrait-dialog {
+  width: min(650px, 94vw);
+  padding: 10px 14px;
+  background: #17231d;
+  color: var(--ink);
+  border: 1px solid var(--gold);
+  border-radius: 4px;
+}
+.portrait-dialog::backdrop {
+  background: #060e0bdc;
+}
+.portrait-dialog header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.portrait-dialog img {
+  display: block;
+  width: 100%;
+  height: min(62dvh, 600px);
+  object-fit: contain;
+}
+.portrait-dialog p {
+  padding: 9px 0 3px;
+}
+.gate-actions {
+  display: grid;
+  gap: 5px;
+}
+.gate-actions .secondary {
+  font-size: 12px;
+  min-height: 30px;
+  justify-content: space-between;
+}
+.pin.current-location .pin-body {
+  outline: 2px solid #c0f4c8;
+  outline-offset: 2px;
+}
+.gate-pin {
+  --pin: #b5d4ac;
+  --ground: #2f4938;
+}
+.gate-pin .pin-label {
+  background: #1d3526;
+  color: #dcf0d6;
+  border-color: #89a27b;
+}
+.swap-tip {
+  text-align: center;
+  font-size: 12px;
+  margin-top: 13px;
+}
+.battle-actions {
+  flex-wrap: wrap;
+}
+.swap-tip + .battle-actions {
+  margin-top: 8px;
 }
 .pack-refresh {
   margin-top: 12px;

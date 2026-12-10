@@ -10,6 +10,7 @@ import {
   ShieldHalf,
   Check,
   Landmark,
+  Footprints,
 } from 'lucide-react'
 import { useState } from 'react'
 import { choices, type Action, type Game } from '../game/engine'
@@ -27,9 +28,17 @@ export function Atlas({
 }) {
   const region = REGIONS[g.region]
   const open = choices(g)
-  const [pin, setPin] = useState(open[0])
-  const selected = NODES[pin]
-  const Icon = nodeIcons[selected.type]
+  const [pin, setPin] = useState(
+    g.position === -1 ? -1 : (open[0] ?? g.position),
+  )
+  const gate = pin === -1
+  const gateName =
+    g.region === 0 ? '初始之地' : REGIONS[g.region - 1].sites[4] + '来路'
+  const selected = NODES[gate ? 0 : pin]
+  const siteName = gate ? gateName : region.sites[pin]
+  const Icon = gate ? Footprints : nodeIcons[selected.type]
+  const here = g.position === pin
+  const visited = !gate && g.path.includes(pin)
   const reachable = open.includes(pin)
   return (
     <>
@@ -56,6 +65,18 @@ export function Atlas({
               viewBox="0 0 100 100"
               preserveAspectRatio="none"
             >
+              {[0, 1].map((i) => (
+                <g key={'gate' + i}>
+                  <path
+                    className="route-shadow"
+                    d={'M 9 71 L ' + NODES[i].x + ' ' + NODES[i].y}
+                  />
+                  <path
+                    className="route-line"
+                    d={'M 9 71 L ' + NODES[i].x + ' ' + NODES[i].y}
+                  />
+                </g>
+              ))}
               {NODES.flatMap((n, i) =>
                 n.to.map((j) => {
                   const t = NODES[j],
@@ -93,6 +114,24 @@ export function Atlas({
                 }),
               )}
             </svg>
+            <button
+              className={
+                'pin gate-pin ' + (g.position === -1 ? 'current-location' : '')
+              }
+              style={{ left: '9%', top: '71%' }}
+              aria-label={
+                gateName + (g.position === -1 ? ' · 当前位置' : ' · 可折返')
+              }
+              aria-pressed={gate}
+              onClick={() => setPin(-1)}
+            >
+              <span className="pin-body">
+                <Footprints />
+              </span>
+              <span className="pin-label">
+                {g.region === 0 ? '初始之地' : '上境来路'}
+              </span>
+            </button>
             {NODES.map((n, i) => {
               const Glyph = nodeIcons[n.type],
                 available = open.includes(i),
@@ -114,6 +153,7 @@ export function Atlas({
                     'pin-' + n.type,
                     available ? 'available' : '',
                     past ? 'visited' : '',
+                    g.position === i ? 'current-location' : '',
                     pin === i ? 'selected' : '',
                   ].join(' ')}
                 >
@@ -121,14 +161,14 @@ export function Atlas({
                     <Glyph />
                   </span>
                   {past && <Check className="pin-check" size={13} />}
-                  {(pin === i || n.type === 'boss') && (
+                  {(available || pin === i || n.type === 'boss') && (
                     <span className="pin-label">{region.sites[i]}</span>
                   )}
                 </button>
               )
             })}
             <span className="map-plate">
-              <Route size={13} /> {g.path.length} / 3 据点
+              <Route size={13} /> {g.path.length} / 5 据点
             </span>
           </div>
           <div className="legend">
@@ -158,47 +198,84 @@ export function Atlas({
           <div className="encounter ornate" aria-live="polite">
             <div className="section-label">
               <Flag size={15} />
-              {reachable
-                ? '可前往的据点'
-                : g.path.includes(pin)
-                  ? '已探索的据点'
-                  : '沿途据点'}
+              {gate || here
+                ? here
+                  ? '当前位置'
+                  : '地区来路'
+                : reachable
+                  ? '可前往的据点'
+                  : g.path.includes(pin)
+                    ? '已探索的据点'
+                    : '沿途据点'}
             </div>
             <div className="site-name">
               <Icon size={23} />
-              <h3>{region.sites[pin]}</h3>
-              <small>{nodeNames[selected.type]}</small>
+              <h3>{siteName}</h3>
+              <small>
+                {gate
+                  ? g.region === 0
+                    ? '出发地'
+                    : '通路'
+                  : nodeNames[selected.type]}
+              </small>
             </div>
             <p>
-              {selected.type === 'boss' ? region.rule : nodeInfo[selected.type]}
-              {['town', 'elite', 'boss'].includes(selected.type) && (
-                <strong className="goal-text">
-                  目标{' '}
-                  {
-                    region.targets[
-                      selected.type === 'boss'
-                        ? 2
-                        : selected.type === 'elite'
-                          ? 1
-                          : 0
-                    ]
-                  }{' '}
-                  分
-                </strong>
-              )}
+              {gate
+                ? '两条道路相通，可折返补访沿途据点。'
+                : visited
+                  ? '这里已结算，折返可以继续探索其他据点。'
+                  : selected.type === 'boss'
+                    ? region.rule
+                    : nodeInfo[selected.type]}
+              {!gate &&
+                !visited &&
+                ['town', 'elite', 'boss'].includes(selected.type) && (
+                  <strong className="goal-text">
+                    目标{' '}
+                    {
+                      region.targets[
+                        selected.type === 'boss'
+                          ? 2
+                          : selected.type === 'elite'
+                            ? 1
+                            : 0
+                      ]
+                    }{' '}
+                    分
+                  </strong>
+                )}
             </p>
-            <button
-              className="primary"
-              disabled={!reachable}
-              onClick={() => dispatch({ type: 'enter', node: pin })}
-            >
-              {reachable
-                ? '前往' + region.sites[pin]
-                : g.path.includes(pin)
-                  ? '已经探索'
-                  : '尚未抵达'}
-              <ArrowRight size={17} />
-            </button>
+            {gate && here && open.length > 0 ? (
+              <div className="gate-actions">
+                {open.slice(0, 2).map((n, i) => (
+                  <button
+                    key={n}
+                    className={i ? 'secondary' : 'primary'}
+                    onClick={() => dispatch({ type: 'enter', node: n })}
+                  >
+                    前往{region.sites[n]}
+                    <ArrowRight size={15} />
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <button
+                className="primary"
+                disabled={here || (!reachable && !visited && !gate)}
+                onClick={() =>
+                  dispatch({ type: reachable ? 'enter' : 'return', node: pin })
+                }
+              >
+                {here
+                  ? '当前所在'
+                  : reachable
+                    ? '前往' + siteName
+                    : visited || gate
+                      ? '折返' + siteName
+                      : '沿连线探索后可前往'}
+                <ArrowRight size={17} />
+              </button>
+            )}
           </div>
         </aside>
       </div>
@@ -224,7 +301,7 @@ export function Atlas({
               <span className="tile-state">
                 {i === g.region ? (
                   <MapPin size={13} />
-                ) : i < g.region ? (
+                ) : i <= g.frontier ? (
                   <Check size={13} />
                 ) : (
                   <LockKeyhole size={12} />

@@ -92,6 +92,8 @@ test('单次触发、回响、二星、逐牌加成和整手乘法按顺序结�
 function boss(region: number) {
   const g = newGame('boss-' + region)
   g.region = region
+  g.frontier = region
+  g.otherPaths = g.otherPaths.map((_, i) => (i < region ? [0, 2, 4] : []))
   g.path = [0, 2]
   g.nextId += 9 * region
   return step(g, { type: 'enter', node: 4 })

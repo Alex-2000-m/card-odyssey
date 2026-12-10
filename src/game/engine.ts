@@ -37,6 +37,7 @@ export interface Battle {
   previous: Hand | null
   frozen: number | null
   maxSwaps: number
+  mulligan: boolean
 }
 export interface Slot {
   kind: number | null
@@ -56,12 +57,15 @@ export interface Receipt {
   lines: string[]
 }
 export interface Game {
-  version: 2
+  version: 3
   seed: string
   rng: number
   phase: Phase
   region: number
   path: number[]
+  position: number
+  frontier: number
+  otherPaths: number[][]
   coins: number
   deck: Card[]
   nextId: number
@@ -79,11 +83,12 @@ export interface Game {
   packRolls: number
 }
 export type Action =
-  | { type: 'enter'; node: number }
+  | { type: 'enter' | 'return'; node: number }
+  | { type: 'region'; region: number }
   | { type: 'play' | 'swap'; ids: number[] }
   | { type: 'buy' | 'sell' | 'lock' | 'pack'; index: number }
   | { type: 'upgrade' | 'remove'; id: number }
-  | { type: 'refresh' | 'leave' | 'claim' | 'rerollPacks' }
+  | { type: 'refresh' | 'leave' | 'claim' | 'rerollPacks' | 'mulligan' }
 export function newGame(seed: string): Game {
   const deck = STARTING_CARDS.map(([rank, suit], i) => ({
     id: i + 1,
@@ -93,12 +98,15 @@ export function newGame(seed: string): Game {
     bonus: 0,
   }))
   return {
-    version: 2,
+    version: 3,
     seed,
     rng: seedHash(seed),
     phase: 'map',
     region: 0,
     path: [],
+    position: -1,
+    frontier: 0,
+    otherPaths: REGIONS.map(() => []),
     coins: E.start,
     nextId: 13,
     deck,
@@ -116,8 +124,28 @@ export function newGame(seed: string): Game {
     packRolls: 0,
   }
 }
+// The gate links both roads. Visited roads permit free transit in either direction.
+export function reachableSites(path: readonly number[]) {
+  const visited = new Set(path)
+  return NODES.flatMap((n, i) => {
+    if (visited.has(i)) return []
+    const linked =
+      i === 0 ||
+      i === 1 ||
+      path.some((j) => NODES[j].to.includes(i) || n.to.includes(j))
+    return linked ? [i] : []
+  })
+}
 export function choices(g: Game) {
-  return g.path.length ? NODES[g.path[g.path.length - 1]].to : [0, 1]
+  return reachableSites(g.path)
+}
+function moveRegion(g: Game, region: number) {
+  g.otherPaths[g.region] = g.path
+  g.region = region
+  g.path = g.otherPaths[region]
+  g.otherPaths[region] = []
+  g.position = g.path.at(-1) ?? -1
+  g.last = null
 }
 export function currentNode(g: Game) {
   return g.path.at(-1) ?? 0
@@ -132,6 +160,7 @@ export function target(g: Game) {
 export function context(g: Game) {
   return {
     region: g.region,
+    seals: g.frontier,
     boss: NODES[currentNode(g)].type === 'boss',
     turn: 4 - (g.battle?.plays ?? 4),
     previous: g.battle?.previous ?? null,
@@ -231,6 +260,7 @@ export function canBuy(g: Game, i: number) {
 }
 function enter(g: Game, node: number) {
   g.path.push(node)
+  g.position = node
   const kind = NODES[node].type
   g.last = null
   if (kind === 'camp') {
@@ -248,6 +278,7 @@ function enter(g: Game, node: number) {
     3 + g.units.reduce((n, u) => n + (u.kind === 1 ? potency(u) : 0), 0)
   g.battle = {
     goal: target(g),
+    mulligan: kind === 'boss',
     hand: [],
     pile: shuffle(
       g,
@@ -286,6 +317,7 @@ function resolveCards(g: Game, ids: number[], play: boolean) {
     }
     b.sum += r.total
     b.previous = r.type
+    b.mulligan = false
     b.plays--
     g.peak = Math.max(g.peak, r.total)
     if (b.sum >= target(g)) {
@@ -334,6 +366,30 @@ export function step(previous: Game, action: Action): Game {
   // Invalid commands return the very same state, including its random cursor.
   const { phase } = previous
   const b = previous.battle
+  if (
+    action.type === 'mulligan' &&
+    (phase !== 'battle' ||
+      !b?.mulligan ||
+      b.plays !== 4 ||
+      !(b.pile.length + b.discard.length))
+  )
+    return previous
+  if (
+    action.type === 'return' &&
+    (phase !== 'map' ||
+      action.node === previous.position ||
+      (action.node !== -1 && !previous.path.includes(action.node)))
+  )
+    return previous
+  if (
+    action.type === 'region' &&
+    (phase !== 'map' ||
+      !Number.isInteger(action.region) ||
+      action.region < 0 ||
+      action.region > previous.frontier ||
+      action.region === previous.region)
+  )
+    return previous
   if (
     action.type === 'enter' &&
     (phase !== 'map' || !choices(previous).includes(action.node))
@@ -404,10 +460,28 @@ export function step(previous: Game, action: Action): Game {
     )
       return previous
   }
-  // Runs are bounded (27 cards, six allies, one encounter). Clone once per accepted player command.
+  // Runs are bounded (27 cards, five allies, one encounter). Clone once per accepted player command.
   const g = structuredClone(previous)
   g.message = ''
   switch (action.type) {
+    case 'mulligan': {
+      const b = g.battle!
+      const previousHand = b.hand
+      b.hand = []
+      refill(g, b)
+      b.discard.push(...previousHand)
+      refill(g, b)
+      b.mulligan = false
+      applyHandRule(g, b)
+      g.message = '已免费重抽整手，常规换牌次数保留'
+      break
+    }
+    case 'return':
+      g.position = action.node
+      break
+    case 'region':
+      moveRegion(g, action.region)
+      break
     case 'enter':
       enter(g, action.node)
       break
@@ -436,8 +510,8 @@ export function step(previous: Game, action: Action): Game {
       g.packs = []
       if (g.region === REGIONS.length - 1) g.phase = 'won'
       else {
-        g.region++
-        g.path = []
+        g.frontier = g.region + 1
+        moveRegion(g, g.frontier)
         g.phase = 'map'
       }
       break

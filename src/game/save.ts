@@ -12,7 +12,7 @@ import {
   potency,
 } from './data'
 import type { Game } from './engine'
-import { currentNode, target } from './engine'
+import { currentNode, reachableSites, target } from './engine'
 
 export const SAVE_KEY = 'card-odyssey:expedition'
 const int = (max: number, min = 0) => z.number().int().min(min).max(max)
@@ -36,7 +36,7 @@ const handType = z.enum(
   Object.keys(HANDS) as [keyof typeof HANDS, ...(keyof typeof HANDS)[]],
 )
 const schema = z.object({
-  version: z.literal(2),
+  version: z.literal(3),
   seed: z.string().min(1).max(64),
   rng: int(0xffffffff, 1),
   phase: z.enum([
@@ -50,7 +50,10 @@ const schema = z.object({
     'won',
   ]),
   region: int(4),
-  path: z.array(int(4)).max(3),
+  path: z.array(int(4)).max(5),
+  position: int(4, -1),
+  frontier: int(4),
+  otherPaths: z.array(z.array(int(4)).max(5)).length(5),
   coins: int(10000),
   deck: z.array(card).min(6).max(27),
   nextId: int(58, 13),
@@ -83,6 +86,7 @@ const schema = z.object({
       plays: int(4, 1),
       swaps: int(18),
       maxSwaps: int(18, 3),
+      mulligan: z.boolean(),
       frozen: id.nullable(),
       sum: int(100000),
       previous: handType.nullable(),
@@ -111,16 +115,22 @@ function coherent(g: Game) {
   const node = currentNode(g)
   const kind = NODES[node].type
   const fighting = ['town', 'elite', 'boss'].includes(kind)
-  if (
-    g.path.some((n, i) =>
-      i ? !NODES[g.path[i - 1]].to.includes(n) : n !== 0 && n !== 1,
+  if (g.region > g.frontier || g.otherPaths[g.region].length) return false
+  for (let i = 0; i < REGIONS.length; i++) {
+    const history = i === g.region ? g.path : g.otherPaths[i]
+    if (i > g.frontier && history.length) return false
+    if (i < g.frontier && !history.includes(4)) return false
+    if (
+      history.some(
+        (node, j) => !reachableSites(history.slice(0, j)).includes(node),
+      )
     )
-  )
+      return false
+  }
+  if (g.position !== -1 && !g.path.includes(g.position)) return false
+  if (g.phase !== 'map' && (g.position !== g.path.at(-1) || !g.path.length))
     return false
-  if (
-    (!g.path.length && g.phase !== 'map') ||
-    (g.phase === 'map' && g.path.length && kind === 'boss')
-  )
+  if (g.phase === 'map' && g.region === g.frontier && g.path.includes(4))
     return false
   if ((g.phase === 'battle') !== Boolean(g.battle)) return false
   if (['battle', 'spoils', 'lost'].includes(g.phase) && !fighting) return false
@@ -166,7 +176,7 @@ function coherent(g: Game) {
     )
   )
     return false
-  const cleared = g.region + Number(g.phase === 'won')
+  const cleared = g.frontier + Number(g.phase === 'won')
   if (
     g.nextId !== 13 + 9 * cleared ||
     g.deck.length > 12 + 3 * cleared ||
@@ -177,6 +187,7 @@ function coherent(g: Game) {
     return false
   if (g.battle) {
     const b = g.battle
+    if (b.mulligan && (kind !== 'boss' || b.plays !== 4)) return false
     const tier = kind === 'boss' ? 2 : kind === 'elite' ? 1 : 0
     if (
       b.goal !== REGIONS[g.region].targets[tier] &&
@@ -227,6 +238,21 @@ export function decodeSave(raw: string): Game | null {
       const node = Array.isArray(value.path) ? value.path.at(-1) : undefined
       value.battle.goal =
         earlyGoals[value.region]?.[node === 4 ? 2 : node === 1 ? 1 : 0]
+    }
+    if (
+      value?.version === 2 &&
+      Number.isInteger(value.region) &&
+      Array.isArray(value.path)
+    ) {
+      // Older runs only retained the current realm. Settle archived realms once to prevent duplicate rewards.
+      value.frontier = value.region
+      value.position = value.path.at(-1) ?? -1
+      if (value.battle)
+        value.battle.mulligan = value.position === 4 && value.battle.plays === 4
+      value.otherPaths = REGIONS.map((_, i) =>
+        i < value.region ? [0, 1, 2, 3, 4] : [],
+      )
+      value.version = 3
     }
     const parsed = schema.safeParse(value)
     return parsed.success && coherent(parsed.data) ? parsed.data : null

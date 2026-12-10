@@ -15,7 +15,10 @@ import { score } from '../src/game/scoring'
 export function chooseAction(g: Game, invest = true): Action {
   switch (g.phase) {
     case 'map':
-      return { type: 'enter', node: choices(g)[0] }
+      return {
+        type: 'enter',
+        node: [4, 2, 0, 1, 3].find((n) => choices(g).includes(n))!,
+      }
     case 'battle': {
       const b = g.battle!,
         cards = b.hand.map((id) => g.deck.find((c) => c.id === id)!)

@@ -119,7 +119,9 @@ function Guide() {
         <Map /> 远征与战斗
       </h3>
       <p>
-        每境沿连线前进三站。点击地图上发光的据点，再点「前往」。战斗抽六张，每手选一至五张，四手内累计达标即可获胜。每战基础可换牌三次，抽牌堆耗尽后重洗弃牌。
+        全局从黄金荒漠的初始之地出发。沿路前进可以折返，两座城镇和两个补给据点都能在同一局访问。通过五境行程可回访已解锁地区。点击地图上发光的据点，再点「前往」。战斗抽六张，每手选一至五张，四手内累计达标即可获胜。每战可选
+        1–5
+        张换牌三次。领主战首手打出前还可以免费重抽整手一次，抽牌堆耗尽后重洗弃牌。
       </p>
       <h3>
         <Layers /> 牌型与结算
@@ -382,7 +384,22 @@ export default function App() {
           }
           onClose={() => setModal(null)}
         >
-          {typeof modal === 'number' && <RealmDetails i={modal} />}
+          {typeof modal === 'number' && (
+            <>
+              <RealmDetails i={modal} />
+              {modal !== g.region && modal <= g.frontier && (
+                <button
+                  className="primary"
+                  onClick={() => {
+                    dispatch({ type: 'region', region: modal })
+                    setModal(null)
+                  }}
+                >
+                  前往{REGIONS[modal].name}
+                </button>
+              )}
+            </>
+          )}
           {modal === 'guide' && <Guide />}
           {modal === 'settings' && <Settings g={g} restart={restart} />}
           {modal === 'deck' && (

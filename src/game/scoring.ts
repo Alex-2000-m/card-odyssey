@@ -50,6 +50,7 @@ export function classify(cards: readonly Card[]): {
 }
 
 export interface Conditions {
+  seals?: number
   region: number
   boss: boolean
   turn: number
@@ -65,8 +66,8 @@ export function score(
   const { type, scoring } = classify(cards)
   const strength = Array<number>(PARTNERS.length).fill(0)
   for (const u of units) strength[u.kind] += potency(u)
-  let chips = HANDS[type][1] + ctx.region * 8
-  let additive = HANDS[type][2] + ctx.region
+  let chips = HANDS[type][1] + (ctx.seals ?? ctx.region) * 8
+  let additive = HANDS[type][2] + (ctx.seals ?? ctx.region)
   let factor = 1
   let triggers = 0
   const active = new Set<number>()

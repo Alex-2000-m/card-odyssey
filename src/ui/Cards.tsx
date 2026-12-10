@@ -1,4 +1,5 @@
-import { Star } from 'lucide-react'
+import { Expand, Star, X } from 'lucide-react'
+import { useState } from 'react'
 import {
   effects,
   TIER_NAMES,
@@ -74,6 +75,8 @@ export function Partner({
   compact?: boolean
 }) {
   const p = PARTNERS[unit.kind]
+  const [enlarged, setEnlarged] = useState(false)
+  const src = art('ally-' + unit.kind)
   return (
     <div
       className={
@@ -84,7 +87,40 @@ export function Partner({
         (compact ? ' compact' : '')
       }
     >
-      <img src={art('ally-' + unit.kind)} alt={p.name} loading="lazy" />
+      <button
+        className="portrait-button"
+        aria-label={'查看' + p.name + '全身立绘'}
+        onClick={() => setEnlarged(true)}
+      >
+        <img src={src} alt={p.name} loading="lazy" />
+        <Expand size={14} />
+      </button>
+      {enlarged && (
+        <dialog
+          className="portrait-dialog"
+          aria-label={p.name + '全身立绘'}
+          ref={(el) => {
+            if (el && !el.open) el.showModal()
+          }}
+          onClose={() => setEnlarged(false)}
+        >
+          <header>
+            <h3>{p.name}</h3>
+            <button
+              className="icon-btn"
+              autoFocus
+              aria-label="关闭立绘"
+              onClick={(e) => e.currentTarget.closest('dialog')?.close()}
+            >
+              <X />
+            </button>
+          </header>
+          <img src={src} alt={p.name + '全身动作'} />
+          <p>
+            {p.job} · {p.rule}
+          </p>
+        </dialog>
+      )}
       <div>
         <small>
           {TIER_NAMES[p.tier]} · {p.job} · {unit.stars === 2 ? '二星' : '一星'}

@@ -185,13 +185,29 @@ export function BattleView({ g, dispatch }: Props) {
             </div>
           ))}
         </div>
+        <p className="swap-tip">选 1–5 张手牌，可以换掉或打出。</p>
         <div className="battle-actions">
+          {boss && b.plays === 4 && (
+            <button
+              className="secondary"
+              disabled={!b.mulligan || !(b.pile.length + b.discard.length)}
+              onClick={() => {
+                dispatch({ type: 'mulligan' })
+                setIds([])
+                setPlayed([])
+                setPulse((n) => n + 1)
+              }}
+            >
+              <Dices size={16} />
+              {b.mulligan ? '免费重抽整手' : '起手重抽已用'}
+            </button>
+          )}
           <button
             className="secondary"
             disabled={!selected.length || !b.swaps}
             onClick={() => act('swap')}
           >
-            <RotateCcw size={16} /> 换牌
+            <RotateCcw size={16} /> 换牌 · 剩 {b.swaps} 次
           </button>
           <button
             className="primary"

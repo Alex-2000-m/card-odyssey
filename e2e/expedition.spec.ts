@@ -13,6 +13,23 @@ async function setSeed(page: Page, seed: string) {
   await page.getByRole('button', { name: '确认替换并启程' }).click()
   await expect.poll(async () => (await read(page)).seed).toBe(seed)
 }
+async function playOrSwap(
+  page: Page,
+  g: Game,
+  a: { type: 'play' | 'swap'; ids: number[] },
+) {
+  for (const id of a.ids)
+    await page
+      .locator('.hand .playing-card')
+      .nth(g.battle!.hand.indexOf(id))
+      .click()
+  await page
+    .getByRole('button', {
+      name: a.type === 'play' ? '打出手牌' : /^换牌 · 剩/,
+      exact: true,
+    })
+    .click()
+}
 test('公开入口从新开局打通五境，战中刷新可继续', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -48,17 +65,7 @@ test('公开入口从新开局打通五境，战中刷新可继续', async ({ pa
         .getByRole('button', { name: '前往' + name, exact: true })
         .click()
     } else if (a.type === 'swap' || a.type === 'play') {
-      for (const id of a.ids)
-        await page
-          .locator('.hand .playing-card')
-          .nth(g.battle!.hand.indexOf(id))
-          .click()
-      await page
-        .getByRole('button', {
-          name: a.type === 'play' ? '打出手牌' : '换牌',
-          exact: true,
-        })
-        .click()
+      await playOrSwap(page, g, a)
     } else if (a.type === 'buy')
       await page
         .locator('.offer')
@@ -94,6 +101,12 @@ test('手机布局、角色图鉴、资源解码与键盘操作', async ({ page 
   await page.getByRole('button', { name: '伙伴', exact: true }).click()
   await page.getByRole('button', { name: '全部伙伴' }).click()
   await expect(page.locator('dialog .partner img')).toHaveCount(12)
+  await page.getByRole('button', { name: '查看赏金猎人全身立绘' }).click()
+  await expect(page.getByRole('img', { name: '赏金猎人全身动作' })).toHaveCSS(
+    'object-fit',
+    'contain',
+  )
+  await page.getByRole('button', { name: '关闭立绘' }).click()
   await page.keyboard.press('Escape')
   const bad = await page.evaluate(async () => {
     const names = [
@@ -140,4 +153,48 @@ test('失败结算可确认重开，原种子能够复现开局', async ({ page 
   await page.getByRole('button', { name: '确认替换并启程' }).click()
   await page.getByRole('button', { name: '前往金沙镇' }).click()
   expect(await read(page)).toEqual(opening)
+})
+test('金沙镇后可进白沙要塞，Boss 整手重抽刷新后仍只用一次', async ({
+  page,
+}) => {
+  for (const route of ['fort', 'boss']) {
+    await page.goto('./')
+    await setSeed(page, 'atlas-0')
+    await expect(
+      page.getByRole('button', { name: '初始之地 · 当前位置', exact: true }),
+    ).toHaveCount(1)
+    await page.getByRole('button', { name: '前往金沙镇', exact: true }).click()
+    for (let i = 0; i < 10; i++) {
+      const g = await read(page)
+      if (g.phase !== 'battle') break
+      const a = chooseAction(g)
+      if (a.type === 'play' || a.type === 'swap') await playOrSwap(page, g, a)
+    }
+    await page.getByRole('button', { name: '领取金币，返回地图' }).click()
+    if (route === 'fort') {
+      await page.getByRole('button', { name: /^白沙要塞 ·/ }).click()
+      await page
+        .getByRole('button', { name: '前往白沙要塞', exact: true })
+        .click()
+      expect((await read(page)).path).toEqual([0, 1])
+      await expect(
+        page.getByRole('heading', { name: '白沙要塞' }),
+      ).toBeVisible()
+    } else {
+      await page.getByRole('button', { name: /^琥珀酒馆 ·/ }).click()
+      await page.getByRole('button', { name: '前往琥珀酒馆' }).click()
+      await page.getByRole('button', { name: '离开酒馆' }).click()
+      await page.getByRole('button', { name: /^黑金城堡 ·/ }).click()
+      await page.getByRole('button', { name: '前往黑金城堡' }).click()
+      const before = (await read(page)).battle!
+      await page.getByRole('button', { name: '免费重抽整手' }).click()
+      await page.reload()
+      const after = (await read(page)).battle!
+      expect(after.swaps).toBe(before.swaps)
+      expect(after.hand.some((id) => before.hand.includes(id))).toBe(false)
+      await expect(
+        page.getByRole('button', { name: '起手重抽已用' }),
+      ).toBeDisabled()
+    }
+  }
 })

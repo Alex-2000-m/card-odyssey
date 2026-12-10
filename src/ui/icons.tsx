@@ -25,7 +25,11 @@ export const suitIcons = {
   diamond: Diamond,
 } satisfies Record<Suit, typeof Spade>
 export const art = (name: string) =>
-  import.meta.env.BASE_URL + 'art/' + name + '.webp'
+  import.meta.env.BASE_URL +
+  'art/' +
+  name +
+  '.webp' +
+  (name.startsWith('ally-') ? '?frame=2' : '')
 export function CompassRose({
   size = 40,
   className = '',
